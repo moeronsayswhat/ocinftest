@@ -7,7 +7,7 @@ pidfile="$statedir/opencode.pid"
 rotlog="$statedir/rotations.log"
 datadir="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"
 egress=none
-proxylist=https://raw.githubusercontent.com/TheSpeedX/PROXY-List/refs/heads/master/http.txt
+proxylist=https://proxylist.geonode.com/api/proxy-list?protocols=http&page=1&limit=500&sort_by=responseTime&sort_type=asc
 traceurl=https://www.cloudflare.com/cdn-cgi/trace
 gatewayurl=https://opencode.ai/
 warpport=40000
@@ -179,7 +179,11 @@ proxypick() {
         http*) raw=$(curl -fsS -m 20 --max-filesize 1048576 "$proxylist" 2>/dev/null | head -c 1048576);;
         *) [ -f "$proxylist" ] && raw=$(head -c 1048576 "$proxylist");;
     esac
-    list=$(printf '%s' "$raw" | grep -oE '[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}' | sort -u | shuf | head -n 200)
+    list=$(printf '%s' "$raw" | grep -oE '[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}' | sort -u)
+    if [ -z "$list" ]; then
+        list=$(printf '%s' "$raw" | grep -oE '"(ip|port)": *"[^"]*"' | sed -E 's/.*: *"([^"]*)"/\1/' | paste -d: - - | grep -E '^[0-9.]+:[0-9]+$' | sort -u)
+    fi
+    list=$(printf '%s\n' "$list" | shuf | head -n 200)
     [ -n "$list" ] || { echo 'proxy list empty or unreadable'; log 'proxy list empty or unreadable'; return 1; }
     while IFS= read -r addr; do
         [ "$addr" = "$prev" ] && continue
