@@ -7,7 +7,7 @@ pidfile="$statedir/opencode.pid"
 rotlog="$statedir/rotations.log"
 datadir="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"
 egress=none
-proxylist=https://proxylist.geonode.com/api/proxy-list?protocols=http&page=1&limit=500&sort_by=responseTime&sort_type=asc
+proxylist='https://proxylist.geonode.com/api/proxy-list?protocols=http&page=1&limit=500&sort_by=responseTime&sort_type=asc'
 traceurl=https://www.cloudflare.com/cdn-cgi/trace
 gatewayurl=https://opencode.ai/
 warpport=40000
