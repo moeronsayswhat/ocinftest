@@ -32,6 +32,8 @@ brokenmax=3
 autorotate=1
 resumemsg=continue
 resumeauto=1
+autoupdate=1
+updateurl=https://raw.githubusercontent.com/moeronsayswhat/ocinftest/refs/heads/main/cat.sh
 resumetimeout=90
 patrotate='usage limit|out of usage|insufficient credits|payment required|ip (is )?blocked|blocked ip|403.*region|region.*403|rate limit|rate_limit_exceeded|too many requests|status(code)?[=: ]*429|http 429|ssl handshake failed|ssl error code|net_error -[0-9]+|cert_authority_invalid|err_cert|tlsv1 alert|unable to get local issuer|certificate verify failed|self signed certificate|unexpected eof while reading'
 patnoop='compaction|context length exceeded|context_length_exceeded|maximum context|model not found|invalid model|providermodelnotfound|content filter|content policy|content_policy'
@@ -40,6 +42,24 @@ chmod 700 "$statedir" 2>/dev/null
 [ -f "$conffile" ] && . "$conffile"
 log() {
     printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$logfile"
+}
+
+selfupdate() {
+    local tmp self
+    [ "$autoupdate" = 1 ] || return 0
+    [ -z "$ociupdated" ] || return 0
+    self=$(readlink -f "$0")
+    [ -w "$self" ] || return 0
+    tmp=$(mktemp) || return 0
+    if curl -fsSL -m 10 -o "$tmp" "$updateurl" && [ -s "$tmp" ] && bash -n "$tmp" && ! cmp -s "$tmp" "$self"; then
+        cp "$tmp" "$self.new" && chmod +x "$self.new" && mv "$self.new" "$self" || { rm -f "$tmp" "$self.new"; return 0; }
+        rm -f "$tmp"
+        log 'script updated'
+        echo 'script updated, restarting'
+        ociupdated=1 exec bash "$self" "$@"
+    fi
+    rm -f "$tmp"
+    return 0
 }
 findopencode() {
     local path
@@ -154,21 +174,28 @@ torstop() {
 }
 proxypick() {
     local raw list addr cnt=0 prev=${proxyurl#*//}
+    echo 'fetching proxy list'
     case $proxylist in
         http*) raw=$(curl -fsS -m 20 --max-filesize 1048576 "$proxylist" 2>/dev/null | head -c 1048576);;
         *) [ -f "$proxylist" ] && raw=$(head -c 1048576 "$proxylist");;
     esac
     list=$(printf '%s' "$raw" | grep -oE '[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}' | sort -u | shuf | head -n 200)
-    [ -n "$list" ] || { log 'proxy list empty or unreadable'; return 1; }
+    [ -n "$list" ] || { echo 'proxy list empty or unreadable'; log 'proxy list empty or unreadable'; return 1; }
     while IFS= read -r addr; do
         [ "$addr" = "$prev" ] && continue
         cnt=$((cnt + 1))
         [ "$cnt" -gt "$proxytrymax" ] && break
+        echo "[$cnt/$proxytrymax] testing $addr"
         curl -s -m "$proxytimeout" -x "http://$addr" "$traceurl" 2>/dev/null | grep -q '^ip=' || continue
         proxyurl="http://$addr"
-        gatewayok && return 0
+        echo 'answers the trace, checking the gateway'
+        if gatewayok; then
+            echo "using $addr"
+            return 0
+        fi
     done <<< "$list"
     proxyurl=
+    echo 'no working proxy found'
     return 1
 }
 egressup() {
@@ -404,7 +431,7 @@ usage() {
         'proxytrymax proxytimeout rotatetries cooldown' \
         'targetcountry targetprefix targettries targetminutes targetinterval' \
         'probe probemodel probemsg probetimeout burnedmax brokenmax' \
-        'autorotate resumemsg resumeauto resumetimeout'
+        'autorotate resumemsg resumeauto resumetimeout autoupdate updateurl'
 }
 cleanup() {
     [ "$egress" = tor ] && torstop
@@ -412,6 +439,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+selfupdate "$@"
 findopencode
 direct=0
 newip=0
