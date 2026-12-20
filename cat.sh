@@ -7,7 +7,7 @@ pidfile="$statedir/opencode.pid"
 rotlog="$statedir/rotations.log"
 datadir="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"
 egress=none
-proxylist='https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http&proxy_format=protocolipport&format=text'
+proxylist='https://proxylist.geonode.com/api/proxy-list?protocols=https&speed=fast&page=1&limit=500&sort_by=responseTime&sort_type=asc'
 traceurl=https://www.cloudflare.com/cdn-cgi/trace
 gatewayurl=https://opencode.ai/
 warpport=40000
@@ -400,11 +400,11 @@ runsession() {
     done
 }
 start() {
-    egressup || { echo "$egress did not come up"; return 1; }
+    [ "$egress" = proxy ] || egressup || { echo "$egress did not come up"; return 1; }
     runsession "$PWD" "$@"
 }
 startnew() {
-    egressup || { echo "$egress did not come up"; return 1; }
+    [ "$egress" = proxy ] || egressup || { echo "$egress did not come up"; return 1; }
     hunt || return 1
     runsession "$PWD" "$@"
 }
@@ -417,7 +417,7 @@ menu() {
         case $REPLY in
             1) start;;
             2) startnew;;
-            3) egressup && hunt && echo "new ip: $(currentip)";;
+            3) { [ "$egress" = proxy ] || egressup; } && hunt;
             4) return 0;;
         esac
     done
